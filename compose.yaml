@@ -12,6 +12,9 @@ services:
 
   pedidos:
     build: ./pedidos
+    depends_on:
+      inventario:
+        condition: service_healthy
     environment:
       INVENTARIO_GRPC: "inventario:50051"
     ports:

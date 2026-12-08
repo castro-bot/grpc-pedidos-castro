@@ -19,6 +19,7 @@ message Stock {
 message SolicitudReserva {
   string sku = 1;
   int32 cantidad = 2;
+  string clave = 3;
 }
 
 message Reserva {

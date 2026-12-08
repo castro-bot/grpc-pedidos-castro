@@ -14,5 +14,5 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY proto ./proto
 USER node
-EXPOSE 3001
+EXPOSE 3001 50051
 CMD ["node", "dist/index.js"]
