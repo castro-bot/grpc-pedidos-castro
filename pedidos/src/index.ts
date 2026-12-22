@@ -4,6 +4,7 @@ import {contarPrimos} from "./calculo";
 import {Worker} from "node:worker_threads";
 import path from "node:path"
 import { aHttp, llamarConReintento } from "./inventario-grpc";
+import { conectar, publicar } from "./mensajeria";
 
 const PORT= Number(process.env.PORT?? 3000);
 const INVENTARIO_GRPC = process.env.INVENTARIO_GRPC ?? "localhost:50051";
@@ -66,6 +67,10 @@ try {
     await llamarConReintento("Reservar", { sku, cantidad, clave });
     const pedido: Pedido = { id: randomUUID(), sku, cantidad, clave, creadoEn: new Date().toISOString() };
     pedidos.push(pedido);
+
+    const publicado = await publicar("pedido.creado", {tipo: "PedidoCreado", ... pedido});
+    if (!publicado) console.error("pedido creado no publicado: " + pedido.id)
+
     pedidosPorClave.set(clave, pedido);
     console.log(`[pedidos] creado clave=${clave} pedido=${pedido.id}: 201`);
     res.status(201).json(pedido);
@@ -75,7 +80,7 @@ try {
     console.error(`[pedidos] clave=${clave} ${cuerpo.error}: ${cuerpo.motivo}; HTTP ${status}`);
     res.status(status).json({ ...cuerpo, duracionMs });
 } finally {
-    
+
     enProceso.delete(clave);
 }
 });
@@ -84,6 +89,22 @@ try {
         const n = Number(req.query.n ?? REPORTE_N);
         return Number.isInteger(n) && n>0 && n<=50_000_000 ? n : REPORTE_N;
     };
+
+app.post("/reportes", async (req: Request, res: Response) => {
+    const solicitud = {
+        tipo: "ReporteSolicitado",
+        id: randomUUID(),
+        n: leerN(req),
+        solicitadoEn: new Date().toISOString()
+    };
+    const publicado = await publicar("reporte.solicitado", solicitud);
+    if (!publicado) {
+        console.error("reporte no publicado: " + solicitud.id);
+        res.status(503).json({error: "MENSAJERIA_NO_DISPONIBLE"});
+        return;
+    }
+    res.status(202).json({...solicitud, estado: "en cola"});
+});
 
 app.get("/reporte/bloqueante",(req: Request, res: Response )=>{
     const n= leerN(req);
@@ -113,6 +134,9 @@ app.get("/reporte/worker", async (req: Request, res: Response )=>{
     res.json({modo:"worker",n, primos, duracionMs});
 
 });
+
+conectar().catch((e)=>
+    console.error("rabbit no se puede conectar: "+ e.message));
 
 app.listen(PORT,()=>{
 
